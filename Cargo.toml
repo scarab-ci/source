@@ -1,0 +1,13 @@
+[package]
+name = "scarab-source-tests"
+edition = "2021"
+version = "0.0.0"
+license = "AGPL-3.0-only"
+publish = false
+
+# The tests of the clone image's scripts (clone/). They run the scripts with
+# the host's `sh` and `git` against local repositories and a listener on
+# 127.0.0.1: no container, no cluster, no network.
+
+[dev-dependencies]
+tempfile = "3"

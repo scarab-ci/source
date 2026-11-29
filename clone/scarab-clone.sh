@@ -1,5 +1,5 @@
 #!/bin/sh
-# The clone library's entrypoint (ADR-0076 §9, `lib:thulasi-ram/clone`):
+# The clone library's entrypoint (ADR-0076 §9, `lib:scarab-ci::source::clone`):
 # SHA-pinned git clone into the workspace, credential-free .git/config (token
 # via GIT_ASKPASS from tmpfs), opt-in submodules/LFS, and the config-scrub
 # guard before handing the tree to the CAS snapshot.
@@ -10,7 +10,7 @@
 # objects come from the cloned repository's own LFS endpoint; an `lfs.url` in
 # the repository's `.lfsconfig` is overridden.
 #
-# Env contract (set by libs/clone.yaml from the Run's `event` values and the
+# Env contract (set by clone.yaml from the Run's `event` values and the
 # library's inputs):
 #   SCARAB_CLONE_URL         credential-free https clone URL      (required;
 #                            a non-https URL is cloned without the token)

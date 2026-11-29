@@ -1,6 +1,6 @@
-# The scarab-clone image (ADR-0045, ADR-0076 §9): git + git-lfs + the tmpfs
+# The clone image, ghcr.io/scarab-ci/clone (ADR-0045, ADR-0076 §9): git + git-lfs + the tmpfs
 # askpass helper + the pre-snapshot config-scrub guard. Scarab's clone library
-# (libs/clone.yaml) pins it by digest. An org that trusts the library's source
+# (clone.yaml) pins it by digest. An org that trusts the library's source
 # gives its Step a long-lived forge token; this image keeps .git/config
 # credential-free and reads the token only from the mounted file.
 #
