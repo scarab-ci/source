@@ -1,4 +1,4 @@
-//! The clone image's pinned commit (`docker/clone/scarab-clone.sh`).
+//! The clone image's pinned commit (`clone/scarab-clone.sh`).
 //!
 //! The script passes `SCARAB_CLONE_SHA` to `git fetch` as an argument. git
 //! reads an argument that starts with `-` as an option, and
@@ -13,14 +13,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const SCRIPT: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../docker/clone/scarab-clone.sh"
-);
-const SCRUB: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../docker/clone/scarab-config-scrub"
-);
+const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/clone/scarab-clone.sh");
+const SCRUB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/clone/scarab-config-scrub");
 
 /// A source repository with one commit, and a place to clone it.
 struct Fixture {

@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
-# Pin libs/clone.yaml to a published scarab-clone build (ADR-0076 §9).
+# Pin clone.yaml to a published clone image build.
 #
-#   scripts/pin_clone_image.sh <tag>        # e.g. 0.3.0, sha-<commit>, edge
+#   scripts/pin-clone-image.sh <tag>        # e.g. sha-<commit>, edge, 1.0.0
 #
-# Scarab's clone library pins its image by digest, and a release cannot pin
-# the image it builds itself: the digest exists only after the build, and an
-# org admin installs libs/clone.yaml as committed at the release. So a change
-# to docker/clone is published by image.yml first (on main as `sha-<commit>`,
-# or by a release), then this script writes that build's multi-arch digest
-# into libs/clone.yaml, and the release after that ships it. Commit the
-# result.
+# clone.yaml pins its image by digest, and a commit cannot pin the image
+# built from it: the digest exists only after the build. So a change to
+# clone/ is published by image.yml first (on main as `sha-<commit>`), then
+# this script writes that build's multi-arch digest into clone.yaml, and the
+# tag after that ships it. Commit the result.
 set -euo pipefail
-tag="${1:?usage: scripts/pin_clone_image.sh <tag>}"
-repo="ghcr.io/thulasi-ram/scarab-clone"
+tag="${1:?usage: scripts/pin-clone-image.sh <tag>}"
+repo="ghcr.io/scarab-ci/clone"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-lib="$root/libs/clone.yaml"
+lib="$root/clone.yaml"
 
 digest="$(docker buildx imagetools inspect "$repo:$tag" --format '{{json .Manifest}}' \
   | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["digest"])')"
@@ -23,13 +21,13 @@ case "$digest" in
   *) echo "error: $repo:$tag has no manifest digest (got '$digest')" >&2; exit 1 ;;
 esac
 
-python3 -I - "$lib" "$repo:$tag@$digest" <<'PY'
+python3 -I - "$lib" "$repo:$tag@$digest" <<'PY2'
 import re, sys
 path, image = sys.argv[1], sys.argv[2]
 text = open(path).read()
-new, n = re.subn(r"(?m)^(\s*image:\s*)ghcr\.io/thulasi-ram/scarab-clone\S*$", r"\g<1>" + image, text)
+new, n = re.subn(r"(?m)^(\s*image:\s*)ghcr\.io/(?:scarab-ci/clone|thulasi-ram/scarab-clone)\S*$", r"\g<1>" + image, text)
 if n != 1:
-    sys.exit(f"error: expected one scarab-clone image line in {path}, found {n}")
+    sys.exit(f"error: expected one clone image line in {path}, found {n}")
 open(path, "w").write(new)
-PY
+PY2
 echo "pinned $lib to $repo:$tag@$digest"

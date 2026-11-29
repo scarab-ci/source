@@ -1,4 +1,4 @@
-//! The clone image's credential scope (`docker/clone/scarab-askpass`).
+//! The clone image's credential scope (`clone/scarab-askpass`).
 //!
 //! The clone Step hands git a forge token through `GIT_ASKPASS`. On Forgejo
 //! and GitHub PAT connections that token is long-lived and reads every
@@ -36,10 +36,7 @@ struct Helper {
 impl Helper {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let src = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../docker/clone/scarab-askpass"
-        );
+        let src = concat!(env!("CARGO_MANIFEST_DIR"), "/clone/scarab-askpass");
         let wrapper = dir.path().join("askpass");
         std::fs::write(&wrapper, format!("#!/bin/sh\nexec sh '{src}' \"$@\"\n")).unwrap();
         #[cfg(unix)]
@@ -121,12 +118,15 @@ impl Helper {
     }
 }
 
+/// Each request the listener saw: its path and its `Authorization` header.
+type Seen = Arc<Mutex<Vec<(String, Option<String>)>>>;
+
 /// An HTTP listener on 127.0.0.1 that answers every request with a Basic
 /// challenge and records each request's path and `Authorization` header.
-fn challenge_server() -> (u16, Arc<Mutex<Vec<(String, Option<String>)>>>) {
+fn challenge_server() -> (u16, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let seen: Arc<Mutex<Vec<(String, Option<String>)>>> = Arc::default();
+    let seen: Seen = Arc::default();
     let log = seen.clone();
     std::thread::spawn(move || {
         for conn in listener.incoming() {
@@ -176,7 +176,7 @@ fn run_bounded(mut child: std::process::Child) {
     }
 }
 
-/// The red team's case (`redteam_forge_token_r2.rs` on the libraries branch):
+/// A red team case from the Scarab repository:
 /// a submodule URL naming another repository on the forge's host. Over the
 /// wire, against a listener that challenges every request.
 #[test]
@@ -323,7 +323,7 @@ fn the_token_is_not_sent_when_the_clone_url_is_not_https() {
 fn the_clone_script_scopes_the_credential() {
     let text = std::fs::read_to_string(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../docker/clone/scarab-clone.sh"
+        "/clone/scarab-clone.sh"
     )))
     .unwrap();
     let script: Vec<&str> = text
