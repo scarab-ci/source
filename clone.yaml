@@ -39,7 +39,7 @@ interface:
       description: pull Git LFS objects
 steps:
   - id: git
-    image: ghcr.io/thulasi-ram/scarab-clone:sha-ac8c661a540d702a9c46492c7525bac1bf7c28a4@sha256:85c0df2a66d5fc110b31f8197834635b36eeeb949b1926bf93137e6f99f2e23d
+    image: ghcr.io/scarab-ci/clone:sha-76272542d528e5083166438ea68e01c43eefacc0@sha256:9f2826c918c62ec1e875aa53b69c75a6f9c83b8267c06f38195c636922b307f4
     forge_token: read
     env:
       - [SCARAB_CLONE_URL, "${{ event.repo.clone_url }}"]
