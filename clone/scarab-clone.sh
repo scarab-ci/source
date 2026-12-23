@@ -57,9 +57,15 @@ if [ "${#SCARAB_CLONE_SHA}" -lt 4 ] || [ "${#SCARAB_CLONE_SHA}" -gt 64 ]; then
 fi
 dest="${SCARAB_WORKSPACE:-/workspace}"
 depth="${SCARAB_CLONE_DEPTH:-1}"
+refuse_depth() {
+  echo "scarab-clone: SCARAB_CLONE_DEPTH must be \"full\" or a number from 1, got \"$depth\"" >&2
+  exit 2
+}
 case "$depth" in
   full) ;;
-  *[!0-9]*|'') echo "scarab-clone: SCARAB_CLONE_DEPTH must be \"full\" or a number, got \"$depth\"" >&2; exit 2 ;;
+  *[!0-9]*) refuse_depth ;;
+  *[1-9]*) ;;
+  *) refuse_depth ;; # nothing but zeros
 esac
 export SCARAB_CLONE_TOKEN_FILE="${SCARAB_CLONE_TOKEN_FILE:-/scarab/secrets/forge-token}"
 export SCARAB_CLONE_USERNAME_FILE="${SCARAB_CLONE_USERNAME_FILE:-/scarab/secrets/forge-username}"
@@ -76,10 +82,11 @@ git config --global --add safe.directory '*'
 # git-lfs reads the same setting.
 git config --global credential.useHttpPath true
 
-# Print a message without the token or a login in a URL. git leaves both out of
-# what it writes itself, but it repeats what the forge answered.
+# Print a message without the token, a login in a URL, or control characters
+# other than newline and tab. git leaves the first two out of what it writes
+# itself, but it repeats what the forge answered.
 show() {
-  printf '%s\n' "$1" | awk '
+  printf '%s\n' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C awk '
     BEGIN { while ((getline line < ENVIRON["SCARAB_CLONE_TOKEN_FILE"]) > 0) if (line != "") token[line] }
     {
       for (t in token)
@@ -117,9 +124,16 @@ fetch() {
       return 0
     fi
     show "$message"
-    case "$message" in
-      # The second is the answer to a SHA that is not the whole one.
-      *"not our ref $SCARAB_CLONE_SHA"* | *"couldn't find remote ref $SCARAB_CLONE_SHA"*)
+    # A fetch that broke off leaves the part of the pack it got, which would
+    # go into the workspace snapshot.
+    rm -f .git/objects/pack/tmp_*
+    # Only git's own lines decide. A `remote:` line is text from the forge, or
+    # from a proxy in front of it.
+    case "$(printf '%s\n' "$message" | LC_ALL=C sed '/^remote:/d')" in
+      # The second is the answer to a SHA that is not the whole one. The third
+      # is git's, about a forge that gives out only what its refs lead to.
+      *"not our ref $SCARAB_CLONE_SHA"* | *"couldn't find remote ref $SCARAB_CLONE_SHA"* | \
+      *"not allow request for unadvertised object $SCARAB_CLONE_SHA"*)
         return 1
         ;;
       *"Authentication failed"* | *"could not read Username"* | *"could not read Password"* | \

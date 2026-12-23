@@ -25,8 +25,8 @@ interface:
       type: string
       required: false
       default: "1"
-      validate: 'value == "full" || value.matches("^[0-9]+$")'
-      description: '"1" for the commit alone, a number for that much history, or "full"'
+      validate: 'value == "full" || value.matches("^0*[1-9][0-9]*$")'
+      description: '"1" for the commit alone, a number from 1 for that much history, or "full"'
     - name: submodules
       type: boolean
       required: false

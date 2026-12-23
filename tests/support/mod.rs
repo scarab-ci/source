@@ -75,6 +75,14 @@ impl Fixture {
         self.dir.path().join("src")
     }
 
+    /// Settings for every git the script runs, the one that serves a
+    /// `file://` repository included.
+    pub fn git_config(&self, text: &str) {
+        let dir = self.dir.path().join("xdg/git");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config"), text).unwrap();
+    }
+
     /// Run the clone script for `sha` into a fresh workspace.
     pub fn clone(&self, sha: &str, depth: &str) -> Output {
         self.clone_from(&format!("file://{}", self.src().display()), sha, depth)
@@ -98,6 +106,7 @@ impl Fixture {
             .env_clear()
             .env("PATH", path)
             .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", self.dir.path().join("xdg"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("SCARAB_CLONE_URL", url)
             .env("SCARAB_CLONE_RETRY_WAITS", "0 0 0")

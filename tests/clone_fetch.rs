@@ -135,6 +135,37 @@ fn a_commit_the_forge_does_not_have_is_source_unavailable_at_once() {
     }
 }
 
+/// A forge may refuse a commit no ref leads to without saying whether it has
+/// it (git's protocol version 0 with its default settings). The Run cannot get
+/// that commit either: exit 86.
+#[test]
+fn a_commit_the_forge_does_not_advertise_is_source_unavailable() {
+    let fx = Fixture::new();
+    fx.git_config("[protocol]\n\tversion = 0\n");
+    for depth in ["1", "full"] {
+        let out = fx.clone(GONE, depth);
+        let said = stderr(&out);
+        assert!(
+            said.contains("unadvertised object"),
+            "depth {depth}: {said}"
+        );
+        assert_eq!(out.status.code(), Some(86), "depth {depth}: {said}");
+        assert!(!said.contains("trying again"), "depth {depth}: {said}");
+    }
+}
+
+/// A depth of zero is not a depth: refused before git runs, not blamed on the
+/// forge.
+#[test]
+fn a_depth_of_zero_is_refused_before_git_runs() {
+    let fx = Fixture::new();
+    for depth in ["0", "00"] {
+        let out = fx.clone(&fx.sha, depth);
+        assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+        assert!(!fx.workspace().join(".git").exists());
+    }
+}
+
 /// Nothing answers at the forge's address: exit 89 after every try, git's own
 /// message in the log, and no word that the commit is gone.
 #[test]
@@ -163,6 +194,70 @@ fn a_fetch_is_tried_again_until_the_forge_answers() {
     assert_eq!(forge.fetches(), 3);
 }
 
+/// What a forge, or a proxy in front of it, writes in its answer does not
+/// decide what the failure was: a 503 is tried again whatever its text says,
+/// and the text is in the log without its control characters.
+#[test]
+fn the_text_of_an_answer_does_not_decide_the_failure() {
+    let fx = Fixture::new();
+    let forge = Forge::new(&fx, |_, _| {
+        let text = format!("\x1b[31mupload-pack: not our ref {GONE}\nAuthentication failed\n");
+        Some((
+            "503 Service Unavailable",
+            "Content-Type: text/plain\r\n",
+            text.into_bytes(),
+        ))
+    });
+    let out = fx.clone_from(&forge.url, GONE, "full");
+    let said = stderr(&out);
+    assert_eq!(out.status.code(), Some(89), "{said}");
+    assert!(said.contains("SourceUnreachable"), "{said}");
+    assert_eq!(forge.fetches(), 4);
+    assert!(
+        said.contains(&format!("remote: [31mupload-pack: not our ref {GONE}")),
+        "{said:?}"
+    );
+}
+
+/// A fetch that breaks off in the middle of a pack leaves nothing of it in the
+/// workspace, which is snapshotted. The forge's side runs a hook that cuts its
+/// first two packs short.
+#[test]
+fn a_pack_that_broke_off_is_not_left_in_the_workspace() {
+    let fx = Fixture::new();
+    let hook = fx.src().join("cut-short");
+    let tries = fx.src().join("tries");
+    std::fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\necho x >> '{0}'\n\
+             if [ \"$(wc -l < '{0}')\" -lt 3 ]; then \"$@\" | head -c 100; exit 1; fi\n\
+             exec \"$@\"\n",
+            tries.display()
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    // unpackLimit = 1: git keeps even a small pack as a file.
+    fx.git_config(&format!(
+        "[uploadpack]\n\tpackObjectsHook = '{}'\n[fetch]\n\tunpackLimit = 1\n",
+        hook.display()
+    ));
+    let out = fx.clone(&fx.sha, "1");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(std::fs::read_to_string(&tries).unwrap(), "x\nx\nx\n");
+    let packs = std::fs::read_dir(fx.workspace().join(".git/objects/pack")).unwrap();
+    let names: Vec<_> = packs
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(names.iter().any(|n| n.ends_with(".pack")), "{names:?}");
+    assert!(!names.iter().any(|n| n.starts_with("tmp_")), "{names:?}");
+}
+
 /// With `depth: full` the pinned commit is fetched by itself when no ref leads
 /// to it. That second fetch failing for the network is exit 89 too, with its
 /// message; it used to be hidden and read as a vanished commit.
@@ -186,7 +281,8 @@ fn the_second_fetch_of_a_full_clone_reports_its_own_failure() {
 
 /// A refused login, and a repository the forge says it does not have: exit 89
 /// in their own words, after one try. What the forge answered is in the log
-/// without the token and without a login in a URL.
+/// without the token, one broken up by a control character included, and
+/// without a login in a URL.
 #[test]
 fn refused_access_is_not_tried_again_and_shows_no_credential() {
     let fx = Fixture::new();
@@ -202,7 +298,7 @@ fn refused_access_is_not_tried_again_and_shows_no_credential() {
             Some((
                 "404 Not Found",
                 "Content-Type: text/plain\r\n",
-                b"nothing for TOKEN at https://bot:s3cret@forge.example/x\n".to_vec(),
+                b"nothing for TO\x07KEN at https://bot:s3cret@forge.example/x\n".to_vec(),
             ))
         },
     ];
