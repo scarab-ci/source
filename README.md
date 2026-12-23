@@ -30,6 +30,21 @@ published build:
 scripts/pin-clone-image.sh sha-<commit>
 ```
 
+## When a checkout fails
+
+The end of the Step's log names the reason, below git's own message.
+
+| Exit code | The log says | What it means |
+|---|---|---|
+| 86 | `SourceUnavailable` | the forge answered and does not have the pinned commit |
+| 87 | `SubmoduleUnavailable` | a submodule could not be fetched; the forge token is not used for submodules |
+| 88 | `LfsUnavailable` | Git LFS objects could not be fetched |
+| 89 | `SourceUnreachable` | no fetch succeeded: DNS, the network or the forge. Tried four times, 2, 5 and 10 seconds apart |
+| 89 | `SourceAccessRefused` | the forge refused the login, or shows no such repository to it. Tried once |
+
+Scarab does not run the Step again by itself for any of them. After an 89 the
+commit may still be there: Retry the Step once the cause is gone.
+
 ## Develop
 
 ```sh
