@@ -1,0 +1,38 @@
+# Keeps the pins current: the commit SHAs in .github/workflows, the image
+# digest in clone/Dockerfile, each with the version beside it, and the crates of the
+# tests. A release is proposed once it is 14 days old.
+#
+# Not read by Dependabot: the image digest in clone.yaml (scripts/pin-clone-image.sh)
+# and the tools in scripts/sec/tools.sh.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+  - package-ecosystem: docker
+    directory: /clone
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: build
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    groups:
+      crates:
+        patterns: ["*"]
+    commit-message:
+      prefix: test
