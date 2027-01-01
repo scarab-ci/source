@@ -30,6 +30,59 @@ published build:
 scripts/pin-clone-image.sh sha-<commit>
 ```
 
+The build is signed before it gets the tag `edge`, so wait for the `image` run
+of that commit.
+
+## Verify a release
+
+Each release's `clone.yaml` pins its image by digest, and main built and signed that
+image with [cosign](https://docs.sigstore.dev/cosign/). The checks below show
+which workflow built it, from which commit, and what is in it. They do not say
+that it has no bugs.
+
+Releases up to `v0.1.1` pin an image with no signature, and the checks fail on
+it.
+
+There is no public key to fetch. The signature's certificate names the workflow
+file and the branch it ran on, and GitHub vouches for both:
+
+| | |
+|---|---|
+| Identity | `https://github.com/scarab-ci/source/.github/workflows/image.yml@refs/heads/main` |
+| Issuer | `https://token.actions.githubusercontent.com` |
+
+The identity names main for a release too, because the image is built before
+the commit that pins it. A version tag of the image, such as
+`ghcr.io/scarab-ci/clone:X.Y.Z`, is that same image.
+
+`clone.yaml` names the image as `clone:sha-<commit>@sha256:<digest>`. Take both from the file you
+install, and use cosign 3.1.7 or later:
+
+```sh
+COMMIT=...              # the 40 characters after sha-
+DIGEST=sha256:...
+
+cosign verify "ghcr.io/scarab-ci/clone@$DIGEST" \
+  --certificate-identity https://github.com/scarab-ci/source/.github/workflows/image.yml@refs/heads/main \
+  --certificate-github-workflow-sha "$COMMIT" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The build provenance and the SBOMs, one for each platform, need the
+[GitHub CLI](https://cli.github.com/), signed in:
+
+```sh
+gh attestation verify "oci://ghcr.io/scarab-ci/clone@$DIGEST" \
+  --repo scarab-ci/source \
+  --cert-identity https://github.com/scarab-ci/source/.github/workflows/image.yml@refs/heads/main
+```
+
+Add `--predicate-type https://cyclonedx.org/bom` to check the SBOMs instead, and
+`--format json` to get their text.
+
+A release is scanned for known CVEs before its version tag is set, and the newest
+release every Monday (`.github/workflows/image-scan.yml`).
+
 ## When a checkout fails
 
 The end of the Step's log names the reason, below git's own message.
@@ -55,3 +108,14 @@ docker build -t clone clone
 
 The tests run the image's scripts with the host's `sh` and `git`. They need no
 container and make no network calls.
+
+### Release
+
+1. If `clone/` changed, pin its published build first ("The clone image", above).
+2. On `main`, run `scripts/check-pinned-image.sh`. It checks that main signed the
+   image `clone.yaml` pins, that `clone/` has not changed since, and that the
+   image has no critical CVE with a fix.
+3. Tag `v<version>`. The tag's `image` run repeats the check, and then tags the
+   image with the version and `latest`.
+4. When that run is green, make the GitHub Release. An org installs the file at
+   the tag or its commit, whether the run is green or not.
