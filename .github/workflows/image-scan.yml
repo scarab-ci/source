@@ -1,6 +1,5 @@
 # Scan the newest release every week: a release does not change, and the list
-# of known CVEs does. image.yml scans the same way before a version tag names
-# an image.
+# of known CVEs does. image.yml scans the same way on a `v*` tag.
 #
 # Fails on a critical finding that has a fix, and on a base past its end of
 # life. The fix is a new release. GitHub mails a failed run to the person who

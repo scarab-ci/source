@@ -11,11 +11,11 @@
 #   sign     build provenance and SBOM attestations, then the cosign signature
 #   publish  `edge`
 #
-# A `v*` tag (`release`) builds nothing. clone.yaml pins its image by digest
-# (scripts/pin-clone-image.sh), and that build is the release's image: the job checks
-# that main built and signed it, scans it, and gives it the version tags and
-# `latest`. So every image has one signer, this workflow on main, whichever tag
-# it is pulled by. README.md has the commands to check one.
+# A `v*` tag (`release`) builds nothing and publishes nothing. clone.yaml pins
+# its image by digest (scripts/pin-clone-image.sh), and that build is the
+# release's image: the job checks that the tag is on main, that main built and
+# signed the image, and scans it. So every image has one signer, this workflow on
+# main. README.md has the commands to check one.
 name: image
 
 on:
@@ -257,44 +257,15 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The check compares clone/ with the commit the image was built from.
+          # All of main's history: both steps look commits up in it.
           fetch-depth: 0
           persist-credentials: false
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The tag is on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "::error::$GITHUB_REF_NAME names $GITHUB_SHA, which is not on main"; exit 1; }
       - name: Check the image clone.yaml pins
-        id: pin
-        run: |
-          set -euo pipefail
-          scripts/check-pinned-image.sh | tee /tmp/check.log
-          pin=$(tail -1 /tmp/check.log)
-          echo "digest=${pin#*@}" >> "$GITHUB_OUTPUT"
-      - name: Docker metadata (tags)
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.IMAGE }}
-          # `latest` comes with the version tags, except for a pre-release.
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-      - name: Tag it
-        env:
-          DIGEST: ${{ steps.pin.outputs.digest }}
-        run: |
-          set -euo pipefail
-          args=()
-          while read -r t; do args+=(-t "$t"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          docker buildx imagetools create --metadata-file /tmp/tagged.json "${args[@]}" "$IMAGE@$DIGEST"
-          # A tag on a new manifest would name an image nobody signed.
-          [ "$(jq -er '."containerimage.descriptor".digest' /tmp/tagged.json)" = "$DIGEST" ] \
-            || { echo "::error::tagging $DIGEST made another manifest, which is not signed"; exit 1; }
-          echo "\`$IMAGE@$DIGEST\`: ${args[*]}" >> "$GITHUB_STEP_SUMMARY"
+        run: scripts/check-pinned-image.sh

@@ -30,8 +30,8 @@ published build:
 scripts/pin-clone-image.sh sha-<commit>
 ```
 
-The build is signed before it gets the tag `edge`, so wait for the `image` run
-of that commit.
+Wait for main's `image` run of that commit: the script refuses a build that is not
+signed, and a commit that is no longer in main's history.
 
 ## Verify a release
 
@@ -52,8 +52,8 @@ file and the branch it ran on, and GitHub vouches for both:
 | Issuer | `https://token.actions.githubusercontent.com` |
 
 The identity names main for a release too, because the image is built before
-the commit that pins it. A version tag of the image, such as
-`ghcr.io/scarab-ci/clone:X.Y.Z`, is that same image.
+the commit that pins it. The image has no version tag after `0.1.1`, and its
+`latest` is that old: use the digest `clone.yaml` names.
 
 `clone.yaml` names the image as `clone:sha-<commit>@sha256:<digest>`. Take both from the file you
 install, and use cosign 3.1.7 or later:
@@ -80,8 +80,8 @@ gh attestation verify "oci://ghcr.io/scarab-ci/clone@$DIGEST" \
 Add `--predicate-type https://cyclonedx.org/bom` to check the SBOMs instead, and
 `--format json` to get their text.
 
-A release is scanned for known CVEs before its version tag is set, and the newest
-release every Monday (`.github/workflows/image-scan.yml`).
+The image is scanned for known CVEs when a release is tagged, and the newest
+release's every Monday (`.github/workflows/image-scan.yml`).
 
 ## When a checkout fails
 
@@ -115,7 +115,6 @@ container and make no network calls.
 2. On `main`, run `scripts/check-pinned-image.sh`. It checks that main signed the
    image `clone.yaml` pins, that `clone/` has not changed since, and that the
    image has no critical CVE with a fix.
-3. Tag `v<version>`. The tag's `image` run repeats the check, and then tags the
-   image with the version and `latest`.
+3. Tag `v<version>` on `main`. The tag's `image` run repeats the check.
 4. When that run is green, make the GitHub Release. An org installs the file at
    the tag or its commit, whether the run is green or not.
