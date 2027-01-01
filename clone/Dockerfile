@@ -6,9 +6,12 @@
 #
 # Non-root and minimal per the ADR-0039 restricted baseline: uid 65532, no
 # shell tricks required at runtime, nothing writable but HOME and /workspace.
-FROM alpine:3.21
+# Pinned by digest; Dependabot proposes newer ones.
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
-RUN apk add --no-cache git git-lfs ca-certificates \
+# `upgrade`: the base's own packages get the fixes made since it was built.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache git git-lfs ca-certificates \
     && adduser -D -u 65532 scarab \
     && mkdir -p /workspace /scarab/secrets \
     && chown 65532:65532 /workspace
